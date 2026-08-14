@@ -1,12 +1,12 @@
 package com.franca.authenticationsystemjwt.models;
 
 public enum Role {
-    CLIENTE(1L),
-    ADMIN(2L);
+    CLIENTE("CLIENTE"),
+    ADMIN("ADMIN");
 
-    private Long roleId;
+    private String value;
 
-    Role(Long roleId) {
-        this.roleId = roleId;
+    Role(String value) {
+        this.value = value;
     }
 }

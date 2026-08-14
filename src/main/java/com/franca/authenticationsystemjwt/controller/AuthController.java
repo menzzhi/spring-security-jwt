@@ -1,7 +1,9 @@
 package com.franca.authenticationsystemjwt.controller;
 
+import com.franca.authenticationsystemjwt.dto.AccessTokenResponse;
 import com.franca.authenticationsystemjwt.dto.RegisterUserRequest;
-import com.franca.authenticationsystemjwt.models.User;
+import com.franca.authenticationsystemjwt.dto.UserLoginRequest;
+import com.franca.authenticationsystemjwt.dto.UserResponse;
 import com.franca.authenticationsystemjwt.service.AuthService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,8 +22,14 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<User> register(@RequestBody RegisterUserRequest request){
-        User registered = authService.register(request);
+    public ResponseEntity<UserResponse> register(@RequestBody RegisterUserRequest request){
+        UserResponse registered = authService.register(request);
         return ResponseEntity.ok(registered);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<AccessTokenResponse> login(@RequestBody UserLoginRequest loginRequest){
+        AccessTokenResponse login = authService.login(loginRequest);
+        return ResponseEntity.ok(login);
     }
 }

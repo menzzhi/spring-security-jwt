@@ -1,12 +1,22 @@
 package com.franca.authenticationsystemjwt.service;
 
-import com.franca.authenticationsystemjwt.dto.RegisterUserRequest;
+import com.franca.authenticationsystemjwt.dto.*;
 import com.franca.authenticationsystemjwt.models.Address;
+import com.franca.authenticationsystemjwt.models.Role;
 import com.franca.authenticationsystemjwt.models.User;
 import com.franca.authenticationsystemjwt.repository.AddressRepository;
 import com.franca.authenticationsystemjwt.repository.UserRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Instant;
+
+import static org.springframework.security.oauth2.jwt.JwtClaimsSet.builder;
 
 @Service
 public class AuthService {
@@ -14,21 +24,25 @@ public class AuthService {
     private final UserRepository userRepository;
     private final AddressRepository addressRepository;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final JwtEncoder jwtEncoder;
 
     public AuthService(UserRepository userRepository,
                        AddressRepository addressRepository,
-                       BCryptPasswordEncoder passwordEncoder) {
+                       BCryptPasswordEncoder passwordEncoder,
+                       JwtEncoder jwtEncoder) {
         this.userRepository = userRepository;
         this.addressRepository = addressRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtEncoder = jwtEncoder;
+
     }
 
 
-    public User register(RegisterUserRequest request) {
+    public UserResponse register(RegisterUserRequest request) {
         User user = new User(
                 request.username(),
                 request.email(),
-                request.password()
+                passwordEncoder.encode(request.password())
         );
 
         Address address = new Address(
@@ -40,7 +54,39 @@ public class AuthService {
 
         user.setAddress(address);
 
-        User saved = userRepository.save(user);
-        return saved;
+        User savedUser = userRepository.save(user);
+
+        return new UserResponse(
+                savedUser.getUsername(),
+                savedUser.getEmail(),
+                new AddressResponse(
+                        user.getAddress().getRua(),
+                        user.getAddress().getBairro(),
+                        user.getAddress().getCidade()));
+    }
+
+    public AccessTokenResponse login(UserLoginRequest loginRequest) {
+        User user = userRepository.findByEmail(loginRequest.email())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        boolean matches = passwordEncoder.matches(loginRequest.password(), user.getPassword());
+
+        if (!matches){
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+
+        int expiresAt = 300;
+
+        JwtClaimsSet payload = builder()
+                .issuer("myapi")
+                .subject(user.getEmail())
+                .claim("scope", Role.CLIENTE)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(expiresAt))
+                .build();
+
+        String tokenValue = jwtEncoder.encode(JwtEncoderParameters.from(payload)).getTokenValue();
+
+        return new AccessTokenResponse(tokenValue, expiresAt);
     }
 }
