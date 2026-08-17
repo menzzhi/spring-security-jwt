@@ -32,6 +32,7 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public ResponseEntity<TokenResponse> refreshAccessToken(@RequestBody RefreshTokenRequest tokenRequest){
-
+        TokenResponse refresh = authService.refresh(tokenRequest);
+        return ResponseEntity.ok(refresh);
     }
 }
