@@ -2,12 +2,14 @@ package com.franca.authenticationsystemjwt.service;
 
 import com.franca.authenticationsystemjwt.dto.*;
 import com.franca.authenticationsystemjwt.models.Address;
+import com.franca.authenticationsystemjwt.models.RefreshToken;
 import com.franca.authenticationsystemjwt.models.Role;
 import com.franca.authenticationsystemjwt.models.User;
 import com.franca.authenticationsystemjwt.repository.AddressRepository;
 import com.franca.authenticationsystemjwt.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -25,16 +27,18 @@ public class AuthService {
     private final AddressRepository addressRepository;
     private final BCryptPasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
+    private final RefreshTokenService refreshTokenService;
 
     public AuthService(UserRepository userRepository,
                        AddressRepository addressRepository,
                        BCryptPasswordEncoder passwordEncoder,
-                       JwtEncoder jwtEncoder) {
+                       JwtEncoder jwtEncoder,
+                       RefreshTokenService refreshTokenService) {
         this.userRepository = userRepository;
         this.addressRepository = addressRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
-
+        this.refreshTokenService = refreshTokenService;
     }
 
 
@@ -65,7 +69,7 @@ public class AuthService {
                         user.getAddress().getCidade()));
     }
 
-    public AccessTokenResponse login(UserLoginRequest loginRequest) {
+    public TokenResponse login(UserLoginRequest loginRequest) {
         User user = userRepository.findByEmail(loginRequest.email())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
@@ -86,7 +90,41 @@ public class AuthService {
                 .build();
 
         String tokenValue = jwtEncoder.encode(JwtEncoderParameters.from(payload)).getTokenValue();
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
 
-        return new AccessTokenResponse(tokenValue, expiresAt);
+        return new TokenResponse(
+                tokenValue,
+                refreshToken.getToken(),
+                refreshToken.getExpiresAt().toEpochMilli());
+    }
+
+    public TokenResponse refresh(RefreshTokenRequest tokenRequest){
+        RefreshToken refreshToken = refreshTokenService.findByToken(tokenRequest.refreshToken())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
+        refreshTokenService.verifyExpiration(refreshToken);
+
+        User user = refreshToken.getUser();
+        String token = generateAccessToken(user);
+
+        return new TokenResponse(
+                token,
+                refreshToken.getToken(),
+                refreshToken.getExpiresAt().toEpochMilli());
+    }
+
+    private String generateAccessToken(User user){
+
+        int expiresAt = 300;
+
+        JwtClaimsSet payload = builder()
+                .issuer("myapi")
+                .subject(user.getEmail())
+                .claim("scope", Role.CLIENTE)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(expiresAt))
+                .build();
+
+        return jwtEncoder.encode(JwtEncoderParameters.from(payload)).getTokenValue();
     }
 }
